@@ -41,6 +41,8 @@ yarn-error.log*
 /.codex/
 /outputs/
 /work/
+/scripts/inspect-glb.mjs
+/проект дауысы прочие/
 
 # OS metadata
 .DS_Store
