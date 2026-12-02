@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./avatar-fix.css";
+import "./top-layout.css";
 
 export const metadata: Metadata = {
   title: "Auezov AI — виртуальный ассистент",
