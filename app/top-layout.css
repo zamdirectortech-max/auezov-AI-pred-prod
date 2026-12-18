@@ -193,6 +193,16 @@
   object-position:center top;
 }
 .workspace .stage .avatar-seated:after{box-shadow:none}
+.answer-video {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  background:#04182d;
+  opacity:0;
+  pointer-events:none;
+}
 .top-shell *, .top-shell *::before, .top-shell *::after {
   animation: none !important;
   transition: none !important;

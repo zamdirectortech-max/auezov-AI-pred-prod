@@ -20,10 +20,16 @@ const copy = {
 
 const navIcons = [Home, Plus, History, BookOpen, Info];
 
-function Avatar({ state }: { state: AvatarState }) {
+function Avatar({ state, track }: { state: AvatarState; track: number | null }) {
   return <div className={`avatar avatar-seated state-${state}`}>
     <img className="seated-avatar" src="/avatars/auezov-full-desk.png" alt="Мұхтар Әуезов" />
     <div className="avatar-light" />
+    {track !== null && state === "speaking" && (
+      <video key={track} className="answer-video" autoPlay muted loop playsInline
+        src="/media/auezov-videos/speaking.mp4"
+        onPlaying={event => event.currentTarget.style.opacity = "1"}
+        onError={event => event.currentTarget.style.opacity = "0"} />
+    )}
     {state === "listening" && <div className="rings"><i /><i /><i /></div>}
     {state === "thinking" && <div className="thought"><BrainCircuit /> AI</div>}
   </div>;
@@ -241,7 +247,7 @@ export default function HomePage() {
         <audio ref={audioRef} preload="metadata" muted={muted}>
           <source src="/media/auezov-voice.mp3" type="audio/mpeg" />
         </audio>
-        <Avatar state={state} />
+        <Avatar state={state} track={track} />
         <audio ref={player} preload="metadata" muted={muted}
           onDurationChange={event => {
             if (Number.isFinite(event.currentTarget.duration)) setDuration(event.currentTarget.duration);
