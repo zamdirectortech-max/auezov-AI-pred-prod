@@ -1,4 +1,5 @@
 "use client";
+import scenarios from "./scenarios.json";
 
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, BrainCircuit, History, Home, Info, Mic, Plus, Send, Square, Volume2, VolumeX } from "lucide-react";
@@ -16,9 +17,8 @@ const copy = {
 const navIcons = [Home, Plus, History, BookOpen, Info];
 
 function Avatar({ state }: { state: AvatarState }) {
-  const frame = state === "listening" ? "idle" : state;
-  return <div className={`avatar state-${state}`}>
-    <img key={frame} src={`/avatars/${frame}.jpeg`} alt="Цифровая художественная реконструкция Мухтара Ауэзова" />
+  return <div className={`avatar avatar-seated state-${state}`}>
+    <img className="seated-avatar" src="/avatars/auezov-full-desk.png" alt="Мұхтар Әуезов" />
     <div className="avatar-light" />
     {state === "listening" && <div className="rings"><i /><i /><i /></div>}
     {state === "thinking" && <div className="thought"><BrainCircuit /> AI</div>}
@@ -30,36 +30,79 @@ function Bars({ on }: { on: boolean }) {
 }
 
 export default function HomePage() {
-  const [lang, setLang] = useState<Lang>("ru");
+  const [lang, setLang] = useState<Lang>("kk");
   const [state, setState] = useState<AvatarState>("idle");
-  const [messages, setMessages] = useState<Message[]>([{ role: "assistant", text: copy.ru.welcome, demo: true }]);
+  const [messages, setMessages] = useState<Message[]>([{ role: "assistant", text: copy.kk.welcome, demo: true }]);
   const [input, setInput] = useState("");
   const [muted, setMuted] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [mediaActive, setMediaActive] = useState(false);
   const recognition = useRef<any>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
+  const [listOpen, setListOpen] = useState(true);
+  const [copyResult, setCopyResult] = useState<{ index: number; ok: boolean } | null>(null);
+  const reading = messages.length > 1;
+  const showList = !reading || listOpen;
+  const labels = {
+    ru: ["Копировать", "Скопировано", "Не удалось скопировать", "Сценарии"],
+    kk: ["Көшіру", "Көшірілді", "Көшіру мүмкін болмады", "Сценарийлер"],
+    en: ["Copy", "Copied", "Copy failed", "Scenarios"],
+  }[lang];
+  async function copyAnswer(value: string, index: number) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopyResult({ index, ok: true });
+    } catch {
+      setCopyResult({ index, ok: false });
+    }
+  }
+  useEffect(() => {
+    const thread = threadRef.current;
+    const last = thread?.lastElementChild;
+    if (thread && last) thread.scrollTop += last.getBoundingClientRect().top - thread.getBoundingClientRect().top;
+  }, [messages]);
   const t = copy[lang];
 
   useEffect(() => setMessages([{ role: "assistant", text: copy[lang].welcome, demo: true }]), [lang]);
 
-  async function submit(value = input) {
+  function startPresentationMedia() {
+    const video = videoRef.current;
+    const audio = audioRef.current;
+    if (video) {
+      video.currentTime = 0;
+      void video.play().catch(() => setMediaActive(false));
+    }
+    if (audio && !muted) {
+      audio.currentTime = 0;
+      void audio.play().catch(() => undefined);
+    }
+  }
+
+  async function submit(value = input, passage?: string) {
     const question = value.trim();
     if (!question || state === "thinking") return;
+    if (!passage) startPresentationMedia();
     setInput("");
+    setListOpen(false);
+    setCopyResult(null);
     setMessages((current) => [...current, { role: "user", text: question }]);
     setState("thinking");
     try {
-      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: question, language: lang }) });
-      const data = await response.json();
+      const response = passage ? Response.json({ answer: passage }) : await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: question, language: lang }) });
+      const data = await response.json() as { answer: string; demo?: boolean };
       if (!response.ok) throw new Error();
       setMessages((current) => [...current, { role: "assistant", text: data.answer, demo: data.demo }]);
-      setState("speaking");
       if (!muted && "speechSynthesis" in window) {
         speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(data.answer);
-        utterance.lang = lang === "kk" ? "kk-KZ" : lang === "ru" ? "ru-RU" : "en-US";
+        utterance.onstart = () => setState("speaking");
+        utterance.lang = passage || lang === "kk" ? "kk-KZ" : lang === "ru" ? "ru-RU" : "en-US";
+        utterance.onerror = () => setState("idle");
         utterance.onend = () => setState("idle");
         speechSynthesis.speak(utterance);
-      } else setTimeout(() => setState("idle"), 1600);
+      } else setState("idle");
     } catch {
       setMessages((current) => [...current, { role: "assistant", text: lang === "en" ? "Connection error. Please try again." : lang === "kk" ? "Қосылу қатесі. Қайталап көріңіз." : "Ошибка соединения. Попробуйте ещё раз." }]);
       setState("serious");
@@ -70,7 +113,7 @@ export default function HomePage() {
   function toggleMic() {
     if (recording) { recognition.current?.stop(); return; }
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRecognition) { alert(lang === "ru" ? "Голосовой ввод не поддерживается этим браузером." : "Speech recognition is unavailable."); return; }
+    if (!SpeechRecognition) { alert(lang === "ru" ? "Голосовой ввод не поддерживается этим браузером." : lang === "kk" ? "Бұл браузер дауыспен енгізуді қолдамайды." : "Speech recognition is unavailable."); return; }
     const instance = new SpeechRecognition();
     recognition.current = instance;
     instance.lang = lang === "kk" ? "kk-KZ" : lang === "ru" ? "ru-RU" : "en-US";
@@ -85,28 +128,51 @@ export default function HomePage() {
 
   return <main className="shell top-shell">
     <header className="topbar">
-      <div className="brand top-brand"><div className="mark">A</div><div><b>AUEZOV</b><span>UNIVERSITY · 1943</span></div></div>
-      <nav className="topnav" aria-label="Основная навигация">
+      <div className="brand top-brand">
+        <div className="university-mark"><img src="/images/auezov-university-logo.png" alt="Auezov University" /></div>
+        <div><b>AUEZOV</b><span>UNIVERSITY · 1943</span></div>
+      </div>
+      <nav className="topnav" aria-label={({kk:"Негізгі мәзір",ru:"Основная навигация",en:"Main navigation"})[lang]}>
         {t.nav.map((label, index) => { const Icon = navIcons[index]; return <button key={label} className={index === 0 ? "active" : ""} onClick={() => index === 1 && setMessages([{ role: "assistant", text: t.welcome, demo: true }])}><Icon />{label}</button>; })}
       </nav>
       <div className="top-actions">
-        <div className="top-language" aria-label="Язык интерфейса">{(["kk", "ru", "en"] as Lang[]).map((value) => <button key={value} onClick={() => setLang(value)} className={lang === value ? "selected" : ""}>{value === "kk" ? "ҚАЗ" : value === "ru" ? "РУС" : "ENG"}</button>)}</div>
-        <div className="ai-badge"><span className="live" /> AI DEMO</div>
+        <div className="top-language" aria-label={({kk:"Интерфейс тілі",ru:"Язык интерфейса",en:"Interface language"})[lang]}>{(["kk", "ru", "en"] as Lang[]).map((value) => <button key={value} onClick={() => { document.documentElement.lang = value; setLang(value); }} className={lang === value ? "selected" : ""}>{value === "kk" ? "ҚАЗ" : value === "ru" ? "РУС" : "ENG"}</button>)}</div>
+        <div className="ai-badge"><span className="live" /> {lang === "kk" ? "ЖИ ДЕМО" : "AI DEMO"}</div>
       </div>
     </header>
 
-    <div className="workspace">
-      <section className="stage">
-        <header className="stage-head"><div><span className="live" /> AUEZOV AI <small>DEMO</small></div><button onClick={() => setMuted((value) => !value)} aria-label="Включить или выключить голос">{muted ? <VolumeX /> : <Volume2 />}</button></header>
+    <div className={reading ? "workspace reading" : "workspace"}>
+      <section className={`stage ${mediaActive ? "media-active" : ""}`}>
+        <header className="stage-head"><div><span className="live" /> AUEZOV AI <small>{lang === "en" ? "DEMO" : "ДЕМО"}</small></div><button onClick={() => setMuted((value) => !value)} aria-label={({kk:"Дыбысты қосу немесе өшіру",ru:"Включить или выключить голос",en:"Toggle voice"})[lang]}>{muted ? <VolumeX /> : <Volume2 />}</button></header>
         <div className="library" />
+        <video ref={videoRef} className="scene-video" playsInline preload="metadata" onPlay={() => setMediaActive(true)} onEnded={() => setMediaActive(false)} onError={() => setMediaActive(false)}>
+          <source src="/media/auezov-background.mp4" type="video/mp4" />
+        </video>
+        <audio ref={audioRef} preload="metadata" muted={muted}>
+          <source src="/media/auezov-voice.mp3" type="audio/mpeg" />
+        </audio>
         <Avatar state={state} />
-        <div className="status"><span /><div><small>AI STATUS</small><b>{status}</b></div><Bars on={state === "speaking" || state === "listening"} /></div>
+        <div className="status"><span /><div><small>{lang === "kk" ? "ЖИ күйі" : lang === "ru" ? "Статус ИИ" : "AI status"}</small><b>{status}</b></div><Bars on={state === "speaking" || state === "listening"} /></div>
       </section>
 
       <aside className="chat-panel">
-        <div className="chat-head"><div><small>CONVERSATION</small><h2>{lang === "kk" ? "Сұхбат" : lang === "ru" ? "Диалог" : "Conversation"}</h2></div><span>● ONLINE</span></div>
-        <div className="messages">{messages.map((message, index) => <div className={`message ${message.role}`} key={index}><span>{message.role === "assistant" ? "A" : "YOU"}</span><div>{message.demo && <small>DEMO</small>}<p>{message.text}</p></div></div>)}</div>
-        <div className="suggestions"><small>{t.examples}</small><button onClick={() => submit(t.q1)}>{t.q1}</button><button onClick={() => submit(t.q2)}>{t.q2}</button></div>
+        <div className="chat-head"><div><h2>{lang === "kk" ? "Сұхбат" : lang === "ru" ? "Диалог" : "Conversation"}</h2></div><span>● {lang === "kk" ? "Желіде" : lang === "ru" ? "Онлайн" : "Online"}</span></div>
+        <div className="messages" ref={threadRef}>{messages.map((message, index) => <div className={`message ${message.role}`} key={index}><span>{message.role === "assistant" ? "A" : lang === "kk" ? "Сіз" : lang === "ru" ? "Вы" : "You"}</span><div>{message.demo && <small>{lang === "en" ? "DEMO" : "ДЕМО"}</small>}
+          {message.role === "assistant" && index > 0 && <button className="copy-answer" aria-live="polite" onClick={() => copyAnswer(message.text, index)}>
+            {copyResult?.index === index ? labels[copyResult.ok ? 1 : 2] : labels[0]}
+          </button>}
+          <p>{message.text}</p></div></div>)}</div>
+        {reading && <button className="scenario-toggle" aria-expanded={showList} aria-controls="scenario-list" onClick={() => setListOpen(!listOpen)}>{labels[3]} {showList ? "▴" : "▾"}</button>}
+        <div id="scenario-list" className="suggestions scenario-questions" hidden={!showList}>
+          {!reading && <small>{labels[3]}</small>}
+          {Array.from({ length: 10 }, (_, index) => {
+            const item = scenarios[index];
+            const pending = { ru: "Скоро", kk: "Жақында", en: "Coming soon" }[lang];
+            return <button key={index} disabled={!item || state === "thinking"} onClick={() => item && submit(item[lang], item.answer)}>
+              {index + 1}. {item ? item[lang] : pending}
+            </button>;
+          })}
+        </div>
         <div className="composer"><textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); submit(); } }} placeholder={t.placeholder} /><div><button className={recording ? "recording" : ""} onClick={toggleMic}>{recording ? <Square /> : <Mic />}</button>{state === "speaking" && <button onClick={() => { speechSynthesis.cancel(); setState("idle"); }}><Square /></button>}<button className="send" onClick={() => submit()}><Send /></button></div></div>
         <p className="privacy">🔒 {lang === "ru" ? "Аудио не сохраняется" : lang === "kk" ? "Аудио сақталмайды" : "Audio is not stored"}</p>
       </aside>
